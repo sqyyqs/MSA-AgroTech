@@ -1,0 +1,64 @@
+@startuml C3_1
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+Container(message_broker, "AMPQ/MQTT-брокер", "RabbitMQ")
+ContainerDb(timescale_db, "Timescale DB", "timeseries db", "Хранение IoT данных и метаданных видео")
+ContainerDb(local_s3, "Minio", "S3", "Хранение видео")
+
+Container_Boundary(videoService, "VideoService") {
+  Component(videoStreamController, "Video Stream Controller", "Получает поток видео")
+  Component(videoStreamService, "Video Stream Service", "Обрабатывает входящий поток видео")
+  Component(aiIntegrationComponent, "AI Integration Component", "Отправляет в ИИ-модель")
+  Component(rabbitMQVideoServiceIntegrationComponent, "RabbitMQ Integration Component", "Отправляет команды для отправки alert'ов")
+}
+
+System_Ext(ai, "Модель для обработки видео", "Анализирует видеофрагменты")
+
+Rel(videoStreamController, videoStreamService, "Получает поток видео из")
+Rel(videoStreamService, aiIntegrationComponent, "Отправляет поток видео в")
+Rel(videoStreamService, local_s3, "Сохраняет видео в")
+Rel(aiIntegrationComponent, ai, "Использует для определения необычного поведения", "gRPC")
+Rel(aiIntegrationComponent, rabbitMQVideoServiceIntegrationComponent, "Отправляет alert'ы через")
+Rel(rabbitMQVideoServiceIntegrationComponent, message_broker, "Отправляет alert'ы в виде сообщений в", "AMPQ")
+Rel(rabbitMQVideoServiceIntegrationComponent, message_broker, "Отправляет метаданные видео в", "AMPQ")
+
+System(iot, "IoT-датчики/камеры", "Мониторинг состояния скота")
+Rel(iot, message_broker, "Отправляет сообщения о состоянии скота", "MQTT")
+Rel(videoStreamService, iot, "Получает видео", "RTSP")
+
+
+Container_Boundary(farmMonitoringService, "FarmMonitoringService") {
+  Component(farmMonitoringRestApi, "REST API Controller", "REST API", "Обрабатывает входящие запросы от API Gateway")
+  Component(rabbitMQFarmMonitoringIntegrationComponent, "RabbitMQ Integration Component", "Получает информацию о ферме")
+  Component(foodSensorProcessor, "Food Sensor Processor", "Управляет кормушками и поилками; следит за запасами еды и прогнозирует расход")
+  Component(animalMetricProcessor, "Animal Metric Processor", "Обрабатывает информацию о животных (количество, задавливание и т.п.)")
+  Component(animalMetricExporter, "Animal Metric Exporter", "Подготавливает метрики для последующего экспорта на центральный сервер")
+}
+
+System(main_server, "Центральный сервер")
+
+Rel(message_broker, rabbitMQFarmMonitoringIntegrationComponent, "Получает сообщения о состоянии скота", "MQTT")
+Rel(message_broker, rabbitMQFarmMonitoringIntegrationComponent, "Получает метаданные видео", "AMPQ")
+Rel(foodSensorProcessor, rabbitMQFarmMonitoringIntegrationComponent, "Получает данные из")
+Rel(foodSensorProcessor, timescale_db, "Сохраняет обработанные данные в")
+Rel(animalMetricProcessor, rabbitMQFarmMonitoringIntegrationComponent, "Получает данные из")
+Rel(animalMetricProcessor, timescale_db, "Сохраняет обработанные данные в")
+Rel(animalMetricExporter, timescale_db, "Получает данные из")
+Rel(farmMonitoringRestApi, timescale_db, "Получает данные из")
+Rel(animalMetricExporter, main_server, "Экспортирует данные в", "Kafka Protocol")
+
+
+
+Container_Boundary(alertService, "AlertService") {
+  Component(rabbitMQAlertServiceIntegrationComponent, "RabbitMQ Integration Component", "Получает информацию об alert'ах")
+  Component(externalNotificationSystemIntegrationComponent, "Notification Integration Component", "Обрабатывает отправку уведомлений")
+}
+
+System_Ext(notification, "Система уведомлений", "Оповещения через sms/push")
+
+Rel(message_broker, rabbitMQAlertServiceIntegrationComponent, "Получает сообщения об alert'ах", "MQTT")
+Rel(externalNotificationSystemIntegrationComponent, rabbitMQAlertServiceIntegrationComponent, "Получает информацию об уведомлении из")
+Rel(externalNotificationSystemIntegrationComponent, notification, "Отправляет уведомления через")
+
+
+@enduml

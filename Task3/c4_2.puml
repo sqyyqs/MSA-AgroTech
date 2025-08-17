@@ -1,0 +1,107 @@
+@startuml C4_2
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+package "api" {
+  class FarmMonitoringController <<REST Controller>> {
+    +getFarmStatus(): FarmStatus
+    +getHealthReport(): HealthReport
+    +getAnimalMetrics(start: Date, end: DateTime): List<AnimalMetric>
+    +getFoodSupplyInfo(): FoodSupplyInfo
+    +getFoodSupplyPrediction(): FoodSupplyPrediction
+    +triggerFoodSupply(request: FoodSupplyRequest): Response
+  }
+  class AnimalHealthController <<REST Controller>> {
+      +getHealthReport(): HealthReport
+      +getHealthAlerts(start: Date, end: DateTime): List<HealthAlert>
+      +updateAlert(): HealthAlert
+    }
+}
+
+package "service" {
+  class AnimalMetricService {
+    +getMetrics(period: String): List<AnimalMetric>
+    +exportMetrics()
+  }
+  class FoodSupplyService {
+    +getCurrentSupplies(): FoodSupply
+    +requestSupply(supplyRequest: FoodSupplyRequest): Boolean
+    +predictConsumption(): SupplyPrediction
+  }
+  class HealthAnalysisService {
+      +generateHealthReport(): HealthReport
+      +getAlerts(start: Date, end: DateTime): List<HealthAlert>
+      +updateAlert(): HealthAlert
+  }
+}
+
+package "integration" {
+  class TimescaleDBClient <<JDBC>> {
+    +queryAnimalMetrics(query: String): ResultSet
+    +queryFoodSupplies(query: String): ResultSet
+  }
+  class CentralServerExporter <<Kafka>> {
+    +exportMetrics(metrics: List<AnimalMetric>)
+  }
+}
+
+package "repository" {
+  class AnimalMetricRepository <<Spring Data>> {
+    +findByPeriod(start: DateTime, end: DateTime): List<AnimalMetric>
+  }
+  class FoodSupplyRepository <<Spring Data>> {
+    +findCurrent(): FoodSupply
+    +save(supply: FoodSupply)
+  }
+}
+
+package "model" {
+  class FarmStatus {
+    String status
+    Instant lastUpdated
+    Int animalCount
+  }
+  class AnimalMetric {
+    String metricType
+    Double value
+    Instant timestamp
+  }
+  class FoodSupply {
+    Double foodAmount
+    Double waterAmount
+    Instant lastRefill
+  }
+  class FoodSupplyRequest {
+    String supplyType
+    Double amount
+  }
+  class SupplyPrediction {
+    Double predictedFoodConsumption
+    Double predictedWaterConsumption
+    Instant predictionDate
+  }
+  class HealthReport {
+      HealthStatus status
+      String cameraID
+      Instant generatedAt
+  }
+  class HealthAlert {
+    UUID alertID
+    UUID cameraID
+    String alertType
+    String severity
+    String description
+    Instant detectedAt
+  }
+}
+
+FarmMonitoringController --> AnimalMetricService
+FarmMonitoringController --> FoodSupplyService
+AnimalHealthController --> HealthAnalysisService
+AnimalMetricService --> AnimalMetricRepository
+HealthAnalysisService --> AnimalMetricRepository
+AnimalMetricService --> CentralServerExporter
+FoodSupplyService --> FoodSupplyRepository
+AnimalMetricRepository --> TimescaleDBClient
+FoodSupplyRepository --> TimescaleDBClient
+
+@enduml
