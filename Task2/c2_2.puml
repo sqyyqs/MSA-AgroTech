@@ -1,0 +1,71 @@
+@startuml C2_1
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+Person(оператор, "Оператор", "Следит за животными")
+Person(ветеринар, "Ветеринар", "Следит за здоровьем животных")
+Person(дежурный, "Дежурный", "Получает оповещения при отсутствии интернета")
+
+
+System_Boundary(центральный, "Центральный сервер") {
+  Container(server_kafka, "Шина данных", "Kafka")
+  Container(server_app, "Приложение центрального сервиса", "Kafka", "")
+  ContainerDb(server_data_lake, "DataLake", "Minio S3")
+}
+
+Rel(server_kafka, server_app, "События для обработки", "Kafka Protocol")
+Rel(server_app, server_data_lake, "Пишет необработанные данные", "S3")
+
+System_Boundary(агент, "Агент") {
+  Container(api_gateway, "API Gateway", "spring cloud gateway")
+
+  Container(farmMonitoringService, "FarmMonitoringService", "java/spring")
+  Container(videoService, "VideoService", "java/spring")
+  Container(alertService, "AlertService", "java/spring")
+
+  Container(agent_ui, "Веб-интерфейс", "React")
+  Container(keycloak, "Auth provider", "Keycloak")
+  ContainerDb(timescale_db, "Timescale DB", "timeseries db", "Хранение IoT данных и метаданных видео")
+  ContainerDb(local_s3, "Minio", "S3", "Хранение видео")
+  Container(mqtt_broker, "MQTT/AMPQ-брокер", "RabbitMQ")
+}
+
+Rel(оператор, agent_ui, "Данные о животных")
+Rel(ветеринар, agent_ui, "Данные о здоровье животных")
+
+
+Rel(mqtt_broker, farmMonitoringService, "Информация с датчиков", "MQTT")
+Rel(farmMonitoringService, mqtt_broker, "Команды для IoT датчиков", "MQTT")
+Rel(videoService, mqtt_broker, "alert'ы и метаданные видео", "AMPQ")
+Rel(mqtt_broker, alertService, "Команды об отправке alert'ов", "AMPQ")
+Rel(agent_ui, api_gateway, "Информация об состоянии фермы", "Rest API")
+Rel(farmMonitoringService, timescale_db, "Сохраняет информацию с датчиков")
+Rel(videoService, local_s3, "Сохраняет видео", "S3")
+Rel(api_gateway, farmMonitoringService, "Запросы от клиентов", "Rest API")
+Rel(videoService, api_gateway, "Стриминг видео", "RTCP")
+Rel(keycloak, api_gateway, "Информация о реалме", "Realm Info")
+
+System_Ext(notification, "Система уведомлений", "Оповещения через sms/push")
+System_Ext(ai, "Модель для обработки видео", "Анализирует видеофрагменты")
+
+Rel(дежурный, notification, "Оповещения о беспокойном поведении животных", "SMS/push")
+
+Rel(alertService, notification, "Событие об отправке уведомления", "Kafka Protocol")
+Rel(server_app, ai, "Cтриминг видео", "gRPC")
+Rel(ai, api_gateway, "Информация о состоянии скота", "Rest API")
+
+
+Rel(farmMonitoringService, server_kafka, "Метрики датчиков + Метаданные видео", "Kafka Protocol + Transactional Outbox")
+Rel(local_s3, server_app, "mc mirror", "s3")
+
+System_Boundary(iot, "IoT-датчики/камеры") {
+  Container(food_sensor, "Датчики еды/воды для кормушек", "C++", "Анализатор количества корма в кормушке")
+  Container(livestock_sensor, "IoT устройства для скота", "C++", "IoT устройства для получения информации о скоте (задавливание/перерасчет)")
+  Container(cameras, "Видеокамеры", "разные производители")
+}
+
+Rel(cameras, api_gateway, "Стриминг видео", "RTSP")
+
+Rel(food_sensor, mqtt_broker, "Информация о кормушках", "MQTT")
+Rel(livestock_sensor, mqtt_broker, "Информация о скоте", "MQTT")
+
+@enduml
